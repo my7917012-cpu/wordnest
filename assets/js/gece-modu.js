@@ -35,7 +35,7 @@
     dugme.addEventListener("click", function () {
         temayiUygula(tema === "gece" ? "gunduz" : "gece");
     });
-    var dugmeKonumu = document.querySelector(".menu-butonlar") || document.querySelector(".ust-menu .container") || document.body;
+    var dugmeKonumu = document.querySelector(".menu-butonlar") || document.querySelector(".ust-menu .container") || document.querySelector(".giris-kontrolleri") || document.body;
     dugmeKonumu.appendChild(dugme);
     temayiUygula(tema);
 })();

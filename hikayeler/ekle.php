@@ -3,6 +3,7 @@
 session_start();
 
 require_once __DIR__ . "/../config/baglanti.php";
+require_once __DIR__ . "/../includes/argo_filtre.php";
 
 // Giriş kontrolü
 if (!isset($_SESSION["kullanici_id"])) {
@@ -44,6 +45,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $hata = "Lütfen başlık ve açıklama alanlarını doldurun.";
         } elseif (mb_strlen($baslik) > 150) {
             $hata = "Hikâye başlığı en fazla 150 karakter olabilir.";
+        } elseif (wordnestArgoVarMi($db, (int) $_SESSION['kullanici_id'], 'hikaye', $baslik, $aciklama)) {
+            $hata = "Hikâye başlığı ve açıklamasında argo veya hakaret kullanılamaz.";
         } else {
 
             // Kategori kontrolü
@@ -120,21 +123,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             if (empty($hata)) {
 
                 try {
-                    $ekle = $db->prepare("
-                        INSERT INTO hikayeler
-                        (
-                            kullanici_id,
-                            kategori_id,
-                            baslik,
-                            aciklama,
-                            kapak_resmi,
-                            durum
-                        )
-                        VALUES (?, ?, ?, ?, ?, 'taslak')
-                    ");
-
-                    $ekle->execute([
-                        $_SESSION["kullanici_id"],
+                    wnCallProcedure($db, 'sp_create_story', [
+                        (int) $_SESSION['kullanici_id'],
                         $kategori_id,
                         $baslik,
                         $aciklama,
@@ -365,6 +355,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

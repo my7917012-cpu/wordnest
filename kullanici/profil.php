@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/baglanti.php';
+require_once __DIR__ . '/../includes/argo_filtre.php';
 require_once __DIR__ . '/../includes/hesap_sil.php';
 
 $oturumId = (int) ($_SESSION['kullanici_id'] ?? 0);
@@ -80,6 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
         $profilMesaji = 'Ad soyad alanını doldur. En fazla 100 karakter olabilir.';
     } elseif (mb_strlen($yeniBio, 'UTF-8') > 2000) {
         $profilMesaji = 'Hakkımda bilgisi en fazla 2000 karakter olabilir.';
+    } elseif (wordnestArgoVarMi($db, $oturumId, 'profil', $yeniAd, $yeniBio)) {
+        $profilMesaji = 'Profil bilgilerine argo veya hakaret yazılamaz.';
     } else {
         try {
             if (isset($_FILES['profil_fotografi']) && $_FILES['profil_fotografi']['error'] !== UPLOAD_ERR_NO_FILE) {
@@ -107,8 +110,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
                 $yeniFotoYolu = 'uploads/profil/' . $filename;
             }
 
-            $guncelle = $db->prepare('UPDATE kullanicilar SET ad_soyad = ?, biyografi = ?, profil_fotografi = ? WHERE id = ?');
-            $guncelle->execute([$yeniAd, $yeniBio, $yeniFotoYolu, $profilId]);
+            wnCallProcedure($db, 'sp_update_profile', [
+                $oturumId,
+                $profilId,
+                $yeniAd,
+                $yeniBio,
+                $yeniFotoYolu
+            ]);
             $_SESSION['profil_gorunen_ad'] = $yeniAd;
             header('Location: profil.php?id=' . $profilId . '&saved=1');
             exit;
@@ -118,54 +126,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
         }
     }
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'change_password') {
-    if (!$kendiProfilim || $oturumId < 1) {
-        http_response_code(403);
-        exit('Şifreni yalnızca kendi hesabında değiştirebilirsin.');
-    }
-    $postedCsrf = (string) ($_POST['csrf'] ?? '');
-    $currentPassword = (string) ($_POST['current_password'] ?? '');
-    $newPassword = (string) ($_POST['new_password'] ?? '');
-    $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
-    if (!hash_equals($profilCsrf, $postedCsrf)) {
-        $profilMesaji = 'Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar dene.';
-    } elseif (mb_strlen($newPassword, 'UTF-8') < 8 || strlen($newPassword) > 200) {
-        $profilMesaji = 'Yeni şifren en az 8 karakter olmalı.';
-    } elseif (!hash_equals($newPassword, $confirmPassword)) {
-        $profilMesaji = 'Yeni şifre ve tekrarı aynı değil.';
-    } else {
-        try {
-            $passwordQuery = $db->prepare('SELECT sifre FROM kullanicilar WHERE id = ? LIMIT 1');
-            $passwordQuery->execute([$oturumId]);
-            $storedPassword = (string) $passwordQuery->fetchColumn();
-            if ($storedPassword === '' || !password_verify($currentPassword, $storedPassword)) {
-                $profilMesaji = 'Mevcut şifren doğru değil.';
-            } else {
-                $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                if ($newHash === false) throw new RuntimeException('Yeni şifre güvenli biçimde hazırlanamadı.');
-                $savePassword = $db->prepare('UPDATE kullanicilar SET sifre = ? WHERE id = ?');
-                $savePassword->execute([$newHash, $oturumId]);
-                header('Location: profil.php?id=' . $profilId . '&password_changed=1');
-                exit;
-            }
-        } catch (Throwable $e) {
-            error_log('WordNest password change failed for user ' . $oturumId . ': ' . $e->getMessage());
-            $profilMesaji = $e instanceof RuntimeException ? $e->getMessage() : 'Şifre değiştirilemedi. Tekrar dene.';
-        }
-    }
-}
 if (isset($_GET['saved'])) {
     $profilMesaji = 'Profil bilgilerin güncellendi.';
     $profilMesajTuru = 'success';
 }
-$passwordChanged = isset($_GET['password_changed']);
-if ($passwordChanged) {
-    $profilMesaji = 'Şifren başarıyla değiştirildi.';
-    $profilMesajTuru = 'success';
-}
 $formAd = isset($yeniAd) ? $yeniAd : (string) ($profil['ad_soyad'] ?? '');
 $formBio = isset($yeniBio) ? $yeniBio : (string) ($profil['biyografi'] ?? '');
-$formAcik = $passwordChanged || ($profilMesaji !== '' && (($profilMesajTuru === 'error' && in_array(($_POST['action'] ?? ''), ['update_profile', 'delete_my_account', 'change_password'], true)) || ($profilMesajTuru === 'success' && isset($_GET['saved']))));
+$formAcik = $profilMesaji !== '' && (($profilMesajTuru === 'error' && in_array(($_POST['action'] ?? ''), ['update_profile', 'delete_my_account'], true)) || ($profilMesajTuru === 'success' && isset($_GET['saved'])));
 
 $hikayeSorgu = $db->prepare("SELECT h.id, h.baslik, h.aciklama, h.kapak_resmi, h.durum, h.goruntulenme,
         h.olusturma_tarihi, c.kategori_adi, COUNT(b.id) AS bolum_sayisi
@@ -177,6 +144,20 @@ $hikayeSorgu = $db->prepare("SELECT h.id, h.baslik, h.aciklama, h.kapak_resmi, h
     ORDER BY h.olusturma_tarihi DESC");
 $hikayeSorgu->execute([$profilId]);
 $hikayeler = $hikayeSorgu->fetchAll(PDO::FETCH_ASSOC);
+$favoriKitaplari = [];
+$okunmamisMesajSayisi = 0;
+$okunmamisBildirimSayisi = 0;
+if ($kendiProfilim) {
+    $favoriSorgu = $db->prepare('SELECT k.id, k.baslik, k.yazar FROM kitap_favorileri f JOIN kitap_dosyalari k ON k.id = f.kitap_id WHERE f.kullanici_id = ? ORDER BY f.olusturma_tarihi DESC');
+    $favoriSorgu->execute([$oturumId]);
+    $favoriKitaplari = $favoriSorgu->fetchAll(PDO::FETCH_ASSOC);
+    $okunmamisSorgu = $db->prepare('SELECT COUNT(*) FROM yazar_mesajlari WHERE alici_id = ? AND okundu = 0');
+    $okunmamisSorgu->execute([$oturumId]);
+    $okunmamisMesajSayisi = (int) $okunmamisSorgu->fetchColumn();
+    $okunmamisBildirimSorgu = $db->prepare('SELECT COUNT(*) FROM bildirimler WHERE kullanici_id = ? AND okundu = 0');
+    $okunmamisBildirimSorgu->execute([$oturumId]);
+    $okunmamisBildirimSayisi = (int) $okunmamisBildirimSorgu->fetchColumn();
+}
 
 $okunanKitaplar = [];
 $okunanHikayeler = [];
@@ -229,16 +210,44 @@ $fotoSrc = $fotoYolu !== '' ? '../' . ltrim($fotoYolu, '/') : '';
         .danger-zone{margin-top:34px;padding:22px;background:#fff;border:1px solid #e8bcbc;border-left:5px solid #bd2929;border-radius:14px}.danger-zone h2{margin:0 0 9px;color:#a52222}.danger-zone p{color:#685b55;line-height:1.55}.danger-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:15px}.danger-form label{display:grid;gap:7px;font-weight:bold;color:#4b403b;flex:1 1 260px}.danger-form input{padding:11px 12px;border:1px solid #cbbdb5;border-radius:8px;font:inherit}.danger-button{border:0;border-radius:8px;background:#bd2929;color:#fff;padding:12px 16px;font-weight:bold;font-size:15px;cursor:pointer}.danger-button:hover{background:#941f1f}.danger-note{font-size:13px!important;color:#8e3939!important}html[data-wordnest-theme="gece"] .danger-zone{background:#262321;border-color:#714444;color:#f1ede8}html[data-wordnest-theme="gece"] .danger-zone p,html[data-wordnest-theme="gece"] .danger-form label{color:#e4d8d2}
     </style>
     <style>
-        .password-card{margin-top:24px;padding:20px;background:#fffaf5;border:1px solid #f1e3d8;border-radius:12px}.password-card h3{margin:0 0 8px;color:#d95700;font-size:19px}.password-form{margin-top:14px}.password-form input[type=password]{width:100%;padding:11px 12px;border:1px solid #d9cec4;border-radius:8px;font:inherit;color:#302820;background:#fff}.password-form input[type=password]:focus{outline:2px solid #ffb17b;outline-offset:1px}html[data-wordnest-theme="gece"] .password-card{background:#211f1d;border-color:#45403b}html[data-wordnest-theme="gece"] .password-form input[type=password]{background:#1b1917;color:#f1ede8;border-color:#514a44}
+        .wrap{max-width:960px;margin-top:24px;margin-bottom:46px}
+        .profile-card{padding:18px;gap:16px}
+        .avatar{width:78px;height:78px;flex-basis:78px;font-size:30px}
+        .profile-name{font-size:24px}
+        .section{margin-top:22px}
+        .edit-card{max-width:960px;margin-top:14px;padding:17px}
+        .edit-card h2{font-size:19px;margin-bottom:12px}
+        .edit-form{gap:8px}
+        .edit-form input[type=text],.edit-form textarea{padding:9px 10px}
+        .edit-form textarea{min-height:90px}
+        .save-button{padding:9px 14px;font-size:14px;margin-top:5px}
+        .danger-zone{margin-top:18px;padding:15px;border-left-width:4px}
+        .danger-zone h2{font-size:19px}
+        .danger-zone p{font-size:14px;line-height:1.45;margin:8px 0}
+        .danger-form{gap:9px;margin-top:11px}
+        .danger-form label{flex:0 1 340px}
+        .danger-form input{padding:9px 10px}
+        .danger-button{padding:10px 13px;font-size:14px}
+        @media(max-width:600px){.wrap{width:94%;margin-top:18px}.edit-card{padding:14px}.danger-form label{flex:1 1 100%}.danger-button{width:100%}}
     </style>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 <body>
-<header class="top"><strong>📚 WordNest</strong><a href="../index.php">🏠 Ana Sayfaya Dön</a></header>
+<header class="top"><strong>📚 WordNest</strong><nav style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center"><?php if ($kendiProfilim): ?><a href="bildirimler.php">🔔 Bildirimler<?= $okunmamisBildirimSayisi ? ' (' . $okunmamisBildirimSayisi . ')' : '' ?></a><a href="mesajlar.php">Mesajlarım<?= $okunmamisMesajSayisi ? ' (' . $okunmamisMesajSayisi . ')' : '' ?></a><?php endif; ?><?php if (in_array(($_SESSION['rol'] ?? ''), ['admin', 'root_admin'], true)): ?><a href="../admin/panel.php">Yönetim Paneli</a><?php endif; ?><a href="../index.php">🏠 Ana Sayfaya Dön</a></nav></header>
 <main class="wrap">
     <section class="profile-card">
         <div class="avatar"><?php if ($fotoSrc !== ''): ?><img src="<?= profilTemizle($fotoSrc) ?>" alt="<?= profilTemizle($adGoster) ?> profil fotoğrafı"><?php else: ?><?= profilTemizle(mb_substr($adGoster, 0, 1, 'UTF-8')) ?><?php endif; ?></div>
         <div><div class="name-row"><h1 class="profile-name"><?= profilTemizle($adGoster) ?></h1><?php if ($kendiProfilim): ?><button id="profilDuzenleAc" class="edit-toggle" type="button" aria-expanded="<?= $formAcik ? 'true' : 'false' ?>"><?= $formAcik ? 'Düzenlemeyi Kapat' : 'Profili Düzenle' ?></button><?php endif; ?></div><p class="username">@<?= profilTemizle($profil['kullanici_adi']) ?></p><?php if (trim((string) ($profil['biyografi'] ?? '')) !== ''): ?><p class="bio"><?= profilTemizle($profil['biyografi']) ?></p><?php endif; ?></div>
     </section>
+
+    <?php if ($kendiProfilim): ?>
+        <section class="section">
+            <h2>⭐ Favori Kitaplarım</h2>
+            <?php if ($favoriKitaplari): ?><div class="grid">
+                <?php foreach ($favoriKitaplari as $kitap): ?><article class="item"><h3><?= profilTemizle($kitap['baslik']) ?></h3><p><?= profilTemizle($kitap['yazar'] ?: 'Yazar belirtilmedi') ?></p><a href="../kitap_oku.php?id=<?= (int) $kitap['id'] ?>">Kitabı oku →</a></article><?php endforeach; ?>
+            </div><?php else: ?><div class="empty">Kitaplıktan yıldız düğmesine basınca favorilerin burada görünür.</div><?php endif; ?>
+        </section>
+    <?php endif; ?>
 
     <?php if ($kendiProfilim): ?>
         <?php if ($profilMesaji !== ''): ?><div class="notice <?= profilTemizle($profilMesajTuru) ?>"><?= profilTemizle($profilMesaji) ?></div><?php endif; ?>
@@ -257,22 +266,6 @@ $fotoSrc = $fotoYolu !== '' ? '../' . ltrim($fotoYolu, '/') : '';
                 <span class="edit-help">En fazla 2000 karakter.</span>
                 <button class="save-button" type="submit">Değişiklikleri Kaydet</button>
             </form>
-            <section class="password-card" aria-labelledby="sifreDegistirBaslik">
-                <h3 id="sifreDegistirBaslik">Şifre Değiştir</h3>
-                <p class="edit-help">Güvenlik için önce mevcut şifreni, sonra yeni şifreni iki kez yaz.</p>
-                <form class="edit-form password-form" method="post" autocomplete="off">
-                    <input type="hidden" name="action" value="change_password">
-                    <input type="hidden" name="csrf" value="<?= profilTemizle($profilCsrf) ?>">
-                    <label for="current_password">Mevcut Şifre</label>
-                    <input id="current_password" type="password" name="current_password" autocomplete="current-password" required>
-                    <label for="new_password">Yeni Şifre</label>
-                    <input id="new_password" type="password" name="new_password" minlength="8" maxlength="200" autocomplete="new-password" required>
-                    <label for="confirm_password">Yeni Şifreyi Tekrar Yaz</label>
-                    <input id="confirm_password" type="password" name="confirm_password" minlength="8" maxlength="200" autocomplete="new-password" required>
-                    <span class="edit-help">En az 8 karakter kullan.</span>
-                    <button class="save-button" type="submit">Yeni Şifreyi Kaydet</button>
-                </form>
-            </section>
             <section class="danger-zone" aria-labelledby="hesapKapatBaslik">
                 <h2 id="hesapKapatBaslik">Hesabımı Kalıcı Olarak Sil</h2>
                 <p>Bu işlem hesabını ve yazdığın hikâyeler, bölümler, yorumlar, beğeniler ve diğer bağlantılı kayıtları kalıcı olarak siler. İşlem geri alınamaz.</p>

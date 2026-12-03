@@ -207,3 +207,11 @@ html[data-wordnest-theme="gece"] .hosgeldin.profil-buton {
         font-size: 18px;
     }
 }
+
+.giris-kontrolleri{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.giris-kontrolleri .wordnest-tema-dugmesi{position:static;flex:0 0 38px}
+html[data-wordnest-theme="gece"] .giris-kutu{background:#262321!important;color:#f1ede8!important;border:1px solid #45403b}
+html[data-wordnest-theme="gece"] .giris-kutu .logo{color:#ff9b52!important}
+html[data-wordnest-theme="gece"] .giris-kutu .alt-baslik,html[data-wordnest-theme="gece"] .giris-kutu .kayit-link,html[data-wordnest-theme="gece"] .giris-kutu .ana-sayfa,html[data-wordnest-theme="gece"] .giris-kutu label{color:#e0d7ce!important}
+html[data-wordnest-theme="gece"] .giris-kutu a{color:#ffad70!important}
+html[data-wordnest-theme="gece"] .giris-kutu .hata{background:#4a2525!important;color:#ffdede!important}

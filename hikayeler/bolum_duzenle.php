@@ -3,6 +3,7 @@
 session_start();
 
 require_once __DIR__ . "/../config/baglanti.php";
+require_once __DIR__ . "/../includes/argo_filtre.php";
 
 if (!isset($_SESSION["kullanici_id"])) {
     header("Location: ../kullanici/giris.php");
@@ -61,21 +62,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $hata = "Bölüm başlığı ve içerik boş bırakılamaz.";
         } elseif (mb_strlen($bolum_basligi) > 150) {
             $hata = "Bölüm başlığı en fazla 150 karakter olabilir.";
+        } elseif (wordnestArgoVarMi($db, $kullanici_id, 'bolum', $bolum_basligi, $icerik)) {
+            $hata = "Bölüm başlığı ve içeriğinde argo veya hakaret kullanılamaz.";
         } else {
 
             try {
 
-                $guncelle = $db->prepare("
-                    UPDATE bolumler
-                    SET bolum_basligi = ?, icerik = ?
-                    WHERE id = ? AND hikaye_id = ?
-                ");
-
-                $guncelle->execute([
-                    $bolum_basligi,
-                    $icerik,
+                wnCallProcedure($db, 'sp_update_chapter', [
+                    $kullanici_id,
                     $bolum_id,
-                    $bolum["hikaye_id"]
+                    (int) $bolum['hikaye_id'],
+                    $bolum_basligi,
+                    $icerik
                 ]);
 
                 $bolum["bolum_basligi"] = $bolum_basligi;
@@ -293,6 +291,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

@@ -1,0 +1,5 @@
+/* WordNest genel görünüm ölçeği: daha dengeli yazı, buton ve boşluk boyutları. */
+body { zoom: 0.92; }
+@media (max-width: 700px) {
+    body { zoom: 0.96; }
+}

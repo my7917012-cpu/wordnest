@@ -226,6 +226,7 @@ footer {
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>
@@ -311,6 +312,10 @@ footer {
             <a href="kitap_ekle.php" class="management-item">
                 <strong>📚 Kitap Yönetimi</strong>
                 <span>Türkçe ve uygun kitapları PDF veya TXT olarak yükle, düzenle ve kaldır.</span>
+            </a>
+            <a href="loglar.php" class="management-item">
+                <strong>🧾 İşlem Kayıtları</strong>
+                <span>Veritabanındaki son 200 işlemi görüntüle.</span>
             </a>
 
         </div>

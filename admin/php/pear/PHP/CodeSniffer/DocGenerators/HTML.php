@@ -145,7 +145,8 @@ class PHP_CodeSniffer_DocGenerators_HTML extends PHP_CodeSniffer_DocGenerators_G
                         color: #000000;
                     }
                 </style>'.PHP_EOL;
-        echo ' </head>'.PHP_EOL;
+        echo '     <link rel="stylesheet" href="../assets/css/site-compact.css">
+</head>'.PHP_EOL;
         echo ' <body>'.PHP_EOL;
         echo "  <h1>$standard Coding Standards</h1>".PHP_EOL;
 

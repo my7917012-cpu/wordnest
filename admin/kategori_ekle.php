@@ -50,12 +50,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $mesajTuru = "hata";
             } else {
 
-                $ekle = $db->prepare(
-                    "INSERT INTO kategoriler (kategori_adi, aciklama)
-                     VALUES (?, ?)"
-                );
-
-                $ekle->execute([
+                wnCallProcedure($db, 'sp_create_category', [
+                    (int) $_SESSION['kullanici_id'],
                     $kategoriAdi,
                     $aciklama !== "" ? $aciklama : null
                 ]);
@@ -254,6 +250,7 @@ button:hover {
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

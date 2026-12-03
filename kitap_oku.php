@@ -14,6 +14,26 @@ if (!$kitap) {
     http_response_code(404);
     exit("Kitap bulunamadı.");
 }
+$kitapId = (int) $kitap['id'];
+if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_book_favorite') {
+    $actorId = (int) ($_SESSION['kullanici_id'] ?? 0);
+    if ($actorId < 1) {
+        header('Location: kullanici/giris.php');
+        exit;
+    }
+    if (hash_equals($_SESSION['csrf_token'], (string) ($_POST['csrf_token'] ?? ''))) {
+        wnCallProcedure($db, 'sp_toggle_book_favorite', [$actorId, $kitapId]);
+        header('Location: kitap_oku.php?id=' . $kitapId . '&sayfa=' . max(1, (int) ($_POST['sayfa'] ?? 1)) . '#favori');
+        exit;
+    }
+}
+$kitapFavoride = false;
+if (!empty($_SESSION['kullanici_id'])) {
+    $favoriKontrol = $db->prepare('SELECT COUNT(*) FROM kitap_favorileri WHERE kullanici_id = ? AND kitap_id = ?');
+    $favoriKontrol->execute([(int) $_SESSION['kullanici_id'], $kitapId]);
+    $kitapFavoride = (int) $favoriKontrol->fetchColumn() > 0;
+}
 $dosyaYolu = __DIR__ . "/uploads/kitaplar/" . basename($kitap["dosya_adi"]);
 if (!is_file($dosyaYolu)) {
     http_response_code(404);
@@ -44,8 +64,11 @@ if (!$sayfalar) {
     if (array_filter($sayfalar, static fn($metin) => trim((string) $metin) !== "")) {
         $json = json_encode(["v" => 1, "sayfalar" => $sayfalar], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($json !== false) {
-            $guncelle = $db->prepare("UPDATE kitap_dosyalari SET icerik = ? WHERE id = ?");
-            $guncelle->execute([$json, $id]);
+            wnCallProcedure($db, 'sp_cache_book_content', [
+                (int) ($_SESSION['kullanici_id'] ?? 0) ?: null,
+                $id,
+                $json
+            ]);
         }
     }
 }
@@ -58,10 +81,13 @@ $sayfaMetni = $sayfalar[$sayfaNo - 1] ?? "";
 // Keep each signed-in reader's latest position for their profile.
 if (!empty($_SESSION["kullanici_id"]) && $sayfaSayisi > 0) {
     try {
-        $gecmis = $db->prepare("INSERT INTO okuma_gecmisi (kullanici_id, kitap_id, son_sayfa)
-            VALUES (?, ?, ?)
-            ON DUPLICATE KEY UPDATE son_sayfa = VALUES(son_sayfa), son_okuma_tarihi = CURRENT_TIMESTAMP");
-        $gecmis->execute([(int) $_SESSION["kullanici_id"], (int) $id, (int) $sayfaNo]);
+        wnCallProcedure($db, 'sp_save_reading_progress', [
+            (int) $_SESSION['kullanici_id'],
+            (int) $id,
+            null,
+            (int) $sayfaNo,
+            null
+        ]);
     } catch (PDOException $e) {
         // Reading remains available until the optional reading-history table is installed.
     }
@@ -85,11 +111,12 @@ $kategoriAdi = htmlspecialchars($kitap["kategori_adi"], ENT_QUOTES, "UTF-8");
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece")document.documentElement.setAttribute("data-wordnest-theme","gece")}catch(e){}</script>
 <link rel="stylesheet" href="assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="assets/css/site-compact.css">
 </head>
 <body>
 <header class="kitap-okuma-ust"><strong>📚 WordNest</strong><a href="kitaplar.php">Kitaplığa dön</a></header>
 <main class="kitap-okuma">
-    <div class="kitap-kimlik"><h1><?= $kitapAdi ?></h1><p>✍️ Yazar: <?= $yazarAdi ?> · <?= $kategoriAdi ?></p></div>
+    <div class="kitap-kimlik"><h1><?= $kitapAdi ?></h1><p>✍️ Yazar: <?= $yazarAdi ?> · <?= $kategoriAdi ?></p><div id="favori" style="margin-top:14px"><?php if (!empty($_SESSION['kullanici_id'])): ?><form method="post"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="action" value="toggle_book_favorite"><input type="hidden" name="sayfa" value="<?= (int) $sayfaNo ?>"><button type="submit" style="border:1px solid #e85d00;border-radius:8px;background:#fff4ea;color:#b84a00;padding:9px 13px;font-weight:bold;cursor:pointer"><?= $kitapFavoride ? '⭐ Favorilerden çıkar' : '☆ Favorilere ekle' ?></button></form><?php else: ?><a href="kullanici/giris.php" style="color:#b84a00;font-weight:bold">Kitabı favorilemek için giriş yap</a><?php endif; ?></div></div>
     <article class="kitap-okuma-karti">
         <?php if ($sayfaSayisi > 0): ?>
             <p class="kitap-etiket"><?= $sayfaNo ?>. SAYFA</p>

@@ -9,7 +9,7 @@
 		<meta name="author" content="Kai Oswald Seidler, Kay Vogelgesang, Carsten Wiedmann">
 		<link href="/xampp/xampp.css" rel="stylesheet" type="text/css">
 		<title></title>
-	</head>
+</head>
 
 	<body>
 		&nbsp;<p>

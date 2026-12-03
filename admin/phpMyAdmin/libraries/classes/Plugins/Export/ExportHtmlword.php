@@ -112,7 +112,7 @@ class ExportHtmlword extends ExportPlugin
             <head>
                 <meta http-equiv="Content-type" content="text/html;charset='
             . ($charset ?? 'utf-8') . '" />
-            </head>
+</head>
             <body>'
         );
     }

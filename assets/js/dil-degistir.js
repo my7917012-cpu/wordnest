@@ -5,7 +5,7 @@
         "Ana Sayfa": "Home", "Hikayeler": "Stories", "Hikâyeler": "Stories",
         "Kategoriler": "Categories", "Kitaplar": "Books", "Hikâyelerim": "My Stories",
         "Hikayelerim": "My Stories", "Çıkış Yap": "Log out", "Giriş Yap": "Log in",
-        "Kayıt Ol": "Sign up", "Yönetim Paneli": "Admin panel", "Keşfet": "Discover",
+        "Kayıt Ol": "Sign up", "Yönetim Paneli": "Admin panel", "Bildirimler": "Notifications", "🔔 Bildirimler": "🔔 Notifications", "Bütün bildirimleri okundu yap": "Mark all notifications as read", "Okundu olarak işaretle": "Mark as read", "Henüz bildirimin yok.": "You have no notifications yet.", "Yeni bildirim": "New notification", "Keşfet": "Discover",
         "Hikayeleri Keşfet": "Explore stories", "Hikâyeleri Keşfet": "Explore stories",
         "Hikaye Yaz": "Write a story", "Hikâye Yaz": "Write a story", "Yeni Hikâye Yaz": "Write a new story",
         "Hikâyelerim": "My stories", "Kitaplığa dön": "Back to library", "Ana Sayfaya Dön": "Back to home",
@@ -24,7 +24,7 @@
         "Kitap Yükle": "Upload a book", "Dosyayı seç": "Choose file", "Dosya seçilmedi": "No file selected",
         "Başlık": "Title", "Kitap adı": "Book title", "Kitap başlığı": "Book title", "Hikâye başlığı": "Story title",
         "Hikaye başlığı": "Story title", "Açıklama": "Description", "İçerik": "Content", "Bölüm başlığı": "Chapter title",
-        "Bölüm içeriği": "Chapter content", "E-posta": "Email", "Şifre": "Password", "Şifremi unuttum": "Forgot password?",
+        "Bölüm içeriği": "Chapter content", "E-posta": "Email", "Şifre": "Password", "Şifremi unuttum": "Forgot password?", "E-posta veya Kullanıcı Adı": "Email or username", "E-posta veya kullanıcı adınız": "Your email or username", "Şifrenizi girin": "Enter your password", "Hemen kayıt ol": "Sign up now", "← Ana sayfaya dön": "← Back to home", "Hikâyelerin dünyasına hoş geldin!": "Welcome to the world of stories!", "Lütfen tüm alanları doldurun.": "Please fill in all fields.", "Kullanıcı bilgileri veya şifre hatalı.": "The username or password is incorrect.",
         "Beni hatırla": "Remember me", "Hesabın yok mu?": "Don't have an account?", "Hesabın var mı?": "Already have an account?",
         "Hoş geldin": "Welcome", "Henüz kategori eklenmemiş.": "No categories have been added yet.",
         "Henüz yayınlanmış hikaye bulunmuyor.": "There are no published stories yet.",
@@ -188,6 +188,13 @@
     dugme.className = "wordnest-dil-dugmesi";
     dugme.style.minWidth = "58px";
     dugme.style.minHeight = "34px";
+    dugme.style.width = "58px";
+    dugme.style.maxWidth = "58px";
+    dugme.style.height = "34px";
+    dugme.style.boxSizing = "border-box";
+    dugme.style.display = "inline-flex";
+    dugme.style.alignItems = "center";
+    dugme.style.justifyContent = "center";
     dugme.style.padding = "6px 10px";
     dugme.style.border = "1px solid #df6a21";
     dugme.style.borderRadius = "8px";
@@ -203,7 +210,7 @@
         try { localStorage.setItem("wordnest-dil", dil); } catch (e) {}
         cevirSayfa();
     });
-    var konum = document.querySelector(".ust-menu .menu-icerik") || document.querySelector(".kitap-okuma-ust") || document.querySelector(".nav-buttons");
+    var konum = document.querySelector(".ust-menu .menu-icerik") || document.querySelector(".kitap-okuma-ust") || document.querySelector(".nav-buttons") || document.querySelector(".giris-kontrolleri");
     if (konum) {
         dugme.style.position = "static";
         dugme.style.marginRight = "10px";

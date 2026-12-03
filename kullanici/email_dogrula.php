@@ -28,8 +28,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         } elseif ($islem === "yeniden_gonder") {
             $kod = (string) random_int(100000, 999999);
             $kodHash = hash("sha256", $kod);
-            $guncelle = $db->prepare("UPDATE kullanicilar SET email_dogrulama_hash = ?, email_dogrulama_son_tarih = DATE_ADD(NOW(), INTERVAL 10 MINUTE) WHERE id = ?");
-            $guncelle->execute([$kodHash, $uye["id"]]);
+            wnCallProcedure($db, 'sp_set_email_code', [
+                (int) ($_SESSION['kullanici_id'] ?? $uye['id']),
+                (int) $uye['id'],
+                $kodHash
+            ]);
             try {
                 wordnestSendVerificationCode($uye["email"], $uye["ad_soyad"], $kod);
                 $bilgi = "Yeni doğrulama kodunu e-posta adresine gönderdik.";
@@ -43,8 +46,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             if (!preg_match("/^\d{6}$/", $kod) || (int) $uye["kod_gecerli"] !== 1 || !hash_equals((string) $uye["email_dogrulama_hash"], $gonderilenHash)) {
                 $hata = "Kod hatalı veya süresi dolmuş. Yeni kod isteyebilirsin.";
             } else {
-                $dogrula = $db->prepare("UPDATE kullanicilar SET email_dogrulandi = 1, email_dogrulama_hash = NULL, email_dogrulama_son_tarih = NULL WHERE id = ?");
-                $dogrula->execute([$uye["id"]]);
+                wnCallProcedure($db, 'sp_verify_email', [
+                    (int) $uye['id'],
+                    (int) $uye['id']
+                ]);
                 header("Location: giris.php?dogrulandi=1");
                 exit;
             }

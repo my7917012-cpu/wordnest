@@ -66,13 +66,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     throw new Exception("Hikâyeyi yayımlamak için en az bir bölüm eklemelisin.");
                 }
 
-                $guncelle = $db->prepare(
-                    "UPDATE hikayeler
-                    SET durum = 'incelemede',
-                         guncelleme_tarihi = NOW()
-                     WHERE id = ? AND kullanici_id = ?"
-                );
-                $guncelle->execute([$hikayeId, $kullaniciId]);
+                wnCallProcedure($db, 'sp_update_story_status', [
+                    $kullaniciId,
+                    $hikayeId,
+                    'incelemede',
+                    0
+                ]);
 
                 $durumSorgu = $db->prepare(
                     "SELECT durum FROM hikayeler WHERE id = ? AND kullanici_id = ? LIMIT 1"
@@ -89,13 +88,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             /* HİKÂYEYİ TASLAĞA AL */
             elseif ($islem === "taslaga_al") {
 
-                $guncelle = $db->prepare(
-                    "UPDATE hikayeler
-                     SET durum = 'taslak',
-                         guncelleme_tarihi = NOW()
-                     WHERE id = ? AND kullanici_id = ?"
-                );
-                $guncelle->execute([$hikayeId, $kullaniciId]);
+                wnCallProcedure($db, 'sp_update_story_status', [
+                    $kullaniciId,
+                    $hikayeId,
+                    'taslak',
+                    0
+                ]);
 
                 $mesaj = "Hikâyen taslağa alındı.";
             }
@@ -104,51 +102,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             elseif ($islem === "sil") {
 
                 $db->beginTransaction();
-
-                // Silinmesi gereken ilişkili tablolar
-                $silmeTablolari = [
-                    "favoriler",
-                    "yorumlar",
-                    "puanlar",
-                    "bolumler"
-                ];
-
-                // Veritabanında gerçekten bulunan tabloları kontrol et
-                $tabloKontrol = $db->prepare(
-                    "SELECT COUNT(*)
-                     FROM information_schema.tables
-                     WHERE table_schema = DATABASE()
-                     AND table_name = ?"
-                );
-
-                foreach ($silmeTablolari as $tablo) {
-
-                    $tabloKontrol->execute([$tablo]);
-                    $tabloVarMi = (int) $tabloKontrol->fetchColumn();
-
-                    // Tablo varsa ilişkili kayıtları sil
-                    if ($tabloVarMi > 0) {
-
-                        $sil = $db->prepare(
-                            "DELETE FROM `$tablo` WHERE hikaye_id = ?"
-                        );
-
-                        $sil->execute([$hikayeId]);
-                    }
-                }
-
-                // Son olarak hikâyeyi sil
-                $silHikaye = $db->prepare(
-                    "DELETE FROM hikayeler
-                     WHERE id = ? AND kullanici_id = ?"
-                );
-
-                $silHikaye->execute([$hikayeId, $kullaniciId]);
-
-                if ($silHikaye->rowCount() !== 1) {
-                    throw new Exception("Hikâye silinemedi. Hikâye kaydı bulunamadı.");
-                }
-
+                wnCallProcedure($db, 'sp_delete_story', [
+                    $kullaniciId,
+                    $hikayeId,
+                    0
+                ]);
                 $db->commit();
 
                 $mesaj = "Hikâyen ve bütün bölümleri başarıyla silindi.";
@@ -488,6 +446,7 @@ $hikayeler = $sorgu->fetchAll();
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

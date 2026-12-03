@@ -64,39 +64,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["islem"] ?? "") === "sil") 
                 throw new Exception("Bölüm bulunamadı.");
             }
 
-            $sil = $db->prepare("
-                DELETE FROM bolumler
-                WHERE id = ? AND hikaye_id = ?
-            ");
-            $sil->execute([$bolum_id, $hikaye_id]);
-
-            // Kalan bölümlerin sırasını yeniden düzenle
-            $liste = $db->prepare("
-                SELECT id
-                FROM bolumler
-                WHERE hikaye_id = ?
-                ORDER BY bolum_sirasi ASC, id ASC
-            ");
-            $liste->execute([$hikaye_id]);
-            $bolumler = $liste->fetchAll();
-
-            $guncelle = $db->prepare("
-                UPDATE bolumler
-                SET bolum_sirasi = ?
-                WHERE id = ? AND hikaye_id = ?
-            ");
-
-            $sira = 1;
-
-            foreach ($bolumler as $bolum) {
-                $guncelle->execute([
-                    $sira,
-                    $bolum["id"],
-                    $hikaye_id
-                ]);
-
-                $sira++;
-            }
+            wnCallProcedure($db, 'sp_delete_chapter', [
+                $kullanici_id,
+                $bolum_id,
+                $hikaye_id
+            ]);
 
             $db->commit();
 
@@ -385,6 +357,7 @@ $bolumler = $bolumSorgu->fetchAll();
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

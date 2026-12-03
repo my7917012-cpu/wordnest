@@ -61,6 +61,7 @@ function listeTemizle($deger): string
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 <body>
 <header class="ust-menu"><div class="container menu-icerik"><a href="../index.php" class="logo"><span>Word</span>Nest</a><nav class="ana-menu"><a href="../index.php">Ana Sayfa</a><a href="liste.php" class="aktif">Hikâyeler</a><a href="../kitaplar.php">Kitaplar</a></nav><div class="menu-butonlar"><?php if (isset($_SESSION["kullanici_id"])): ?><a class="giris-buton" href="hikayelerim.php">Hikâyelerim</a><?php else: ?><a class="giris-buton" href="../kullanici/giris.php">Giriş Yap</a><?php endif; ?></div></div></header>

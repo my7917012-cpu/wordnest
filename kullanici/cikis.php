@@ -1,6 +1,14 @@
 
 <?php
 session_start();
+require_once __DIR__ . "/../config/baglanti.php";
+if (!empty($_SESSION['kullanici_id'])) {
+    wnCallProcedure($db, 'sp_record_user_event', [
+        (int) $_SESSION['kullanici_id'],
+        'LOGOUT',
+        'Oturum kapatildi'
+    ]);
+}
 
 // Oturumdaki tüm bilgileri temizle
 $_SESSION = [];

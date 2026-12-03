@@ -39,36 +39,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $mesajTuru = "hata";
         } else {
             try {
-                $guncelle = $db->prepare("
-                    UPDATE hikayeler
-                    SET durum = ?, guncelleme_tarihi = NOW()
-                    WHERE id = ?
-                ");
-
-                $guncelle->execute([$yeniDurum, $hikayeId]);
-
-                if ($guncelle->rowCount() > 0) {
-                    $mesajlar = [
-                        "taslak" => "Hikâye taslağa alındı.",
-                        "incelemede" => "Hikâye incelemeye gönderildi.",
-                        "onaylandi" => "Hikâye onaylandı ve yayımlandı.",
-                        "reddedildi" => "Hikâye reddedildi."
-                    ];
-                    $mesaj = $mesajlar[$yeniDurum];
-                    $mesajTuru = "basarili";
-                } else {
-                    $kontrol = $db->prepare("SELECT id, durum FROM hikayeler WHERE id = ?");
-                    $kontrol->execute([$hikayeId]);
-                    $mevcut = $kontrol->fetch();
-
-                    if ($mevcut && $mevcut["durum"] === $yeniDurum) {
-                        $mesaj = "Hikâyenin durumu zaten seçtiğin durumda.";
-                        $mesajTuru = "bilgi";
-                    } else {
-                        $mesaj = "Hikâye bulunamadı.";
-                        $mesajTuru = "hata";
-                    }
-                }
+                wnCallProcedure($db, 'sp_update_story_status', [
+                    (int) $_SESSION['kullanici_id'],
+                    $hikayeId,
+                    $yeniDurum,
+                    1
+                ]);
+                $mesajlar = [
+                    "taslak" => "Hikâye taslağa alındı.",
+                    "incelemede" => "Hikâye incelemeye gönderildi.",
+                    "onaylandi" => "Hikâye onaylandı ve yayımlandı.",
+                    "reddedildi" => "Hikâye reddedildi."
+                ];
+                $mesaj = $mesajlar[$yeniDurum];
+                $mesajTuru = "basarili";
 
             } catch (PDOException $e) {
                 $mesaj = "Hikâye güncellenirken bir hata oluştu.";
@@ -461,6 +445,7 @@ foreach ($hikayeler as $hikaye) {
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

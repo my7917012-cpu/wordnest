@@ -3,6 +3,7 @@
 session_start();
 
 require_once __DIR__ . "/../config/baglanti.php";
+require_once __DIR__ . "/../includes/argo_filtre.php";
 
 if (!isset($_SESSION["kullanici_id"])) {
     header("Location: ../kullanici/giris.php");
@@ -53,34 +54,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $hata = "Bölüm başlığı ve içerik boş bırakılamaz.";
         } elseif (mb_strlen($bolum_basligi) > 150) {
             $hata = "Bölüm başlığı en fazla 150 karakter olabilir.";
+        } elseif (wordnestArgoVarMi($db, $kullanici_id, 'bolum', $bolum_basligi, $icerik)) {
+            $hata = "Bölüm başlığı ve içeriğinde argo veya hakaret kullanılamaz.";
         } else {
 
             try {
-                $db->beginTransaction();
-
-                $siraSorgu = $db->prepare("
-                    SELECT COALESCE(MAX(bolum_sirasi), 0) + 1
-                    FROM bolumler
-                    WHERE hikaye_id = ?
-                ");
-
-                $siraSorgu->execute([$hikaye_id]);
-                $bolum_sirasi = (int) $siraSorgu->fetchColumn();
-
-                $ekle = $db->prepare("
-                    INSERT INTO bolumler
-                    (hikaye_id, bolum_basligi, icerik, bolum_sirasi)
-                    VALUES (?, ?, ?, ?)
-                ");
-
-                $ekle->execute([
+                wnCallProcedure($db, 'sp_create_chapter', [
+                    $kullanici_id,
                     $hikaye_id,
                     $bolum_basligi,
-                    $icerik,
-                    $bolum_sirasi
+                    $icerik
                 ]);
-
-                $db->commit();
 
                 $basarili = "Bölümün başarıyla eklendi!";
                 $_POST = [];
@@ -301,6 +285,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>

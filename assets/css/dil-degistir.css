@@ -2,6 +2,13 @@
     position: fixed;
     top: 12px;
     left: 14px;
+    width: 58px !important;
+    max-width: 58px !important;
+    height: 34px !important;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid #df6a21;
     min-width: 58px;
     min-height: 34px;
@@ -53,8 +60,16 @@ html[data-wordnest-language="en"] .wordnest-dil-dugmesi {
         top: 8px;
         left: 8px;
         min-width: 54px;
+        width: 54px !important;
+        max-width: 54px !important;
+        width: 54px !important;
+        max-width: 54px !important;
+        width: 54px !important;
+        max-width: 54px !important;
         min-height: 32px;
         padding: 5px 9px;
         font-size: 12px;
     }
 }
+
+.giris-kontrolleri .wordnest-dil-dugmesi{position:static;margin:0;flex:0 0 auto}

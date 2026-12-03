@@ -1,0 +1,1 @@
+Teslim paketinde WordNest kaynak kodu, Composer bağımlılıkları ve SQL dosyaları bulunur. Git geçmişi, yedek klasörleri, kullanıcı yüklemeleri, XAMPP/phpMyAdmin dosyaları ve yerel SMTP kimlik bilgileri pakete alınmamıştır.

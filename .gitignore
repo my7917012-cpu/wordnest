@@ -1,0 +1,24 @@
+# Local credentials and machine-specific settings
+.env
+.env.*
+/config/wordnest_mail.php
+
+# Dependencies are restored from the lock file
+/vendor/
+
+# Local backups and XAMPP/phpMyAdmin copies are not application source
+/yedek_email_dogrulama/
+/yedek_kitaplar/
+/admin/apache/
+/admin/cgi-bin/
+/admin/contrib/
+/admin/FileZillaFTP/
+/admin/htdocs/
+/admin/img/
+/admin/install/
+/admin/licenses/
+/admin/mysql/
+/admin/php/
+/admin/phpMyAdmin/
+/admin/tomcat/
+/admin/webalizer/

@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . "/../config/baglanti.php";
 require_once __DIR__ . "/../kitap_metni_araclari.php";
+require_once __DIR__ . "/../includes/argo_filtre.php";
 
 if (!isset($_SESSION["kullanici_id"]) || !in_array(($_SESSION["rol"] ?? ""), ["admin", "root_admin"], true)) {
     header("Location: ../kullanici/giris.php");
@@ -30,8 +31,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $sorgu->execute([$id]);
             $kitap = $sorgu->fetch();
             if ($kitap) {
-                $sil = $db->prepare("DELETE FROM kitap_dosyalari WHERE id = ?");
-                $sil->execute([$id]);
+                wnCallProcedure($db, 'sp_delete_book', [
+                    (int) $_SESSION['kullanici_id'],
+                    $id
+                ]);
                 $dosya = __DIR__ . "/../uploads/kitaplar/" . basename($kitap["dosya_adi"]);
                 if (is_file($dosya)) {
                     unlink($dosya);
@@ -49,8 +52,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $yazar = trim((string) ($_POST["yazar"] ?? ""));
         $dosya = $_FILES["kitap_dosyasi"] ?? null;
 
-        if (!$kategoriId || $baslik === "" || mb_strlen($baslik, "UTF-8") > 200 || mb_strlen($yazar, "UTF-8") > 150) {
-            $mesaj = "Kategori, en fazla 200 karakterlik kitap adı ve geçerli yazar bilgisi gerekli.";
+        if (!$kategoriId || $baslik === "" || $yazar === "" || mb_strlen($baslik, "UTF-8") > 200 || mb_strlen($yazar, "UTF-8") > 150) {
+            $mesaj = "Kategori, kitap adı ve yazar bilgisi gerekli. Kitap adı en fazla 200, yazar en fazla 150 karakter olabilir.";
+            $mesajTuru = "hata";
+        } elseif (wordnestArgoVarMi($db, (int) $_SESSION['kullanici_id'], 'kitap', $baslik, $yazar)) {
+            $mesaj = "Kitap adı veya yazar alanında argo ya da hakaret kullanılamaz.";
             $mesajTuru = "hata";
         } elseif (empty($_POST["icerik_onayi"])) {
             $mesaj = "Yüklemeden önce kitabın Türkçe, uygun içerikli ve yükleme iznine sahip olduğunu onayla.";
@@ -93,6 +99,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     if (empty($sayfalar)) {
                         throw new RuntimeException("Dosyada okunacak metin bulunamadı.");
                     }
+                    if (wordnestArgoVarMi($db, (int) $_SESSION['kullanici_id'], 'kitap_dosyasi', implode("\n", $sayfalar))) {
+                        throw new RuntimeException("Yüklenen kitapta argo veya hakaret içeren metin bulunuyor.");
+                    }
                     $icerik = json_encode(["v" => 1, "sayfalar" => $sayfalar], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
                     if ($icerik === false) {
                         throw new RuntimeException("Kitap sayfaları kaydedilemedi.");
@@ -116,15 +125,26 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         $mesajTuru = "hata";
                     } else {
                         try {
-                            $ekle = $db->prepare("INSERT INTO kitap_dosyalari (kategori_id, baslik, yazar, uzanti, dosya_adi, icerik) VALUES (?, ?, ?, ?, ?, ?)");
-                            $ekle->execute([$kategoriId, $baslik, $yazar, $uzanti, $dosyaAdi, $icerik]);
+                            wnCallProcedure($db, 'sp_add_book', [
+                                (int) $_SESSION['kullanici_id'],
+                                $kategoriId,
+                                $baslik,
+                                $yazar,
+                                $uzanti,
+                                $dosyaAdi,
+                                $icerik
+                            ]);
                             $mesaj = "Kitap yüklendi. WordNest'in okuma sayfasında görünecek.";
                             $mesajTuru = "basarili";
                         } catch (Throwable $e) {
                             if (is_file($hedef)) {
                                 unlink($hedef);
                             }
-                            throw $e;
+                            error_log('WordNest book upload failed: ' . $e->getMessage());
+                            $mesaj = str_contains($e->getMessage(), 'Kitap bu kategoriye daha once eklenmis')
+                                ? 'Bu kitap aynı kategoriye daha önce eklenmiş.'
+                                : 'Kitap veritabanına kaydedilemedi. Bilgileri kontrol edip tekrar dene.';
+                            $mesajTuru = 'hata';
                         }
                     }
                 }
@@ -150,6 +170,7 @@ $kitaplar = $kitapSorgu->fetchAll();
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 <body>
 <header class="ust-menu"><div class="container menu-icerik"><a href="../index.php" class="logo"><span>Word</span>Nest</a><nav class="ana-menu"><a href="panel.php">Yönetim Paneli</a><a href="../kitaplar.php">Kitaplar</a></nav><div class="menu-butonlar"><a class="giris-buton" href="../index.php">Ana Sayfa</a></div></div></header>
@@ -160,7 +181,7 @@ $kitaplar = $kitapSorgu->fetchAll();
     <form class="kitap-form" method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION["csrf_token"], ENT_QUOTES, "UTF-8") ?>">
         <label for="baslik">Kitabın adı</label><input id="baslik" name="baslik" maxlength="200" required>
-        <label for="yazar">Yazar</label><input id="yazar" name="yazar" maxlength="150">
+        <label for="yazar">Yazar</label><input id="yazar" name="yazar" maxlength="150" required>
         <label for="kategori_id">Kategori</label><select id="kategori_id" name="kategori_id" required><option value="">Kategori seç</option><?php foreach ($kategoriler as $kategori): ?><option value="<?= (int) $kategori["id"] ?>"><?= htmlspecialchars($kategori["kategori_adi"], ENT_QUOTES, "UTF-8") ?></option><?php endforeach; ?></select>
         <label for="kitap_dosyasi">Kitap dosyası (PDF veya TXT)</label><input id="kitap_dosyasi" name="kitap_dosyasi" type="file" accept=".pdf,.txt,application/pdf,text/plain" required>
         <label class="onay"><input type="checkbox" name="icerik_onayi" value="1" required> Kitabın Türkçe ve WordNest'e uygun olduğunu kontrol ettim; bu dosyayı yükleme ve paylaşma iznim var.</label>

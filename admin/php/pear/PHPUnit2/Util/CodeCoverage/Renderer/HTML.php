@@ -88,7 +88,7 @@ class PHPUnit2_Util_CodeCoverage_Renderer_HTML extends PHPUnit2_Util_CodeCoverag
 <html xmlns="http://www.w3.org/1999/xhtml">
   <head>
     <link href="codecoverage.css" type="text/css" rel="stylesheet" />
-  </head>
+</head>
   <body>
 ';
 

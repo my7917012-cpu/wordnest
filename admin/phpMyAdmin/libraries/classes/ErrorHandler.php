@@ -341,7 +341,8 @@ class ErrorHandler
             $response->disable();
             $response->addHTML('<html><head><title>');
             $response->addHTML($error->getTitle());
-            $response->addHTML('</title></head>' . "\n");
+            $response->addHTML('</title>    <link rel="stylesheet" href="../assets/css/site-compact.css">
+</head>' . "\n");
         }
 
         $response->addHTML($error->getDisplay());

@@ -9,114 +9,6 @@ if (!isset($_SESSION["kullanici_id"]) || !in_array($oturumRol, ["admin", "root_a
     exit;
 }
 
-function wnQuoteIdentifier(string $identifier): string
-{
-    return '`' . str_replace('`', '``', $identifier) . '`';
-}
-
-function wnPrimaryKey(PDO $db, string $schema, string $table): array
-{
-    $query = $db->prepare("SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
-        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY'
-        ORDER BY ORDINAL_POSITION");
-    $query->execute([$schema, $table]);
-    return $query->fetchAll(PDO::FETCH_COLUMN);
-}
-
-/** Deletes a database row and rows that depend on it through real foreign keys. */
-function wnDeleteRow(PDO $db, string $schema, string $table, array $row, array &$states, int $depth = 0): void
-{
-    if ($depth > 40) {
-        throw new RuntimeException('İlişkili kayıtlar beklenenden fazla iç içe geçmiş.');
-    }
-
-    $primaryKey = wnPrimaryKey($db, $schema, $table);
-    if (!$primaryKey) {
-        throw new RuntimeException('Bir ilişkili tabloda birincil anahtar bulunamadı.');
-    }
-    $identity = [];
-    foreach ($primaryKey as $column) {
-        if (!array_key_exists($column, $row)) {
-            throw new RuntimeException('İlişkili kayıt güvenli biçimde tanımlanamadı.');
-        }
-        $identity[$column] = $row[$column];
-    }
-    $signature = $schema . '.' . $table . ':' . hash('sha256', serialize($identity));
-    if (($states[$signature] ?? '') === 'deleted') return;
-    if (($states[$signature] ?? '') === 'visiting') {
-        throw new RuntimeException('Veritabanında döngüsel kayıt ilişkisi bulundu.');
-    }
-    $states[$signature] = 'visiting';
-
-    $fkQuery = $db->prepare("SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_COLUMN_NAME
-        FROM information_schema.KEY_COLUMN_USAGE
-        WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME = ?
-        ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION");
-    $fkQuery->execute([$schema, $schema, $table]);
-    $foreignKeys = [];
-    foreach ($fkQuery->fetchAll(PDO::FETCH_ASSOC) as $fk) {
-        $foreignKeys[$fk['TABLE_NAME'] . "\0" . $fk['CONSTRAINT_NAME']][] = $fk;
-    }
-
-    foreach ($foreignKeys as $columns) {
-        $childTable = $columns[0]['TABLE_NAME'];
-        $conditions = [];
-        $values = [];
-        foreach ($columns as $column) {
-            $parentColumn = $column['REFERENCED_COLUMN_NAME'];
-            if (!array_key_exists($parentColumn, $row) || $row[$parentColumn] === null) {
-                $conditions = [];
-                break;
-            }
-            $conditions[] = wnQuoteIdentifier($column['COLUMN_NAME']) . ' = ?';
-            $values[] = $row[$parentColumn];
-        }
-        if (!$conditions) continue;
-
-        $sql = 'SELECT * FROM ' . wnQuoteIdentifier($childTable) . ' WHERE ' . implode(' AND ', $conditions);
-        $children = $db->prepare($sql);
-        $children->execute($values);
-        foreach ($children->fetchAll(PDO::FETCH_ASSOC) as $childRow) {
-            wnDeleteRow($db, $schema, $childTable, $childRow, $states, $depth + 1);
-        }
-    }
-
-    $where = [];
-    $values = [];
-    foreach ($identity as $column => $value) {
-        $where[] = wnQuoteIdentifier($column) . ' = ?';
-        $values[] = $value;
-    }
-    $delete = $db->prepare('DELETE FROM ' . wnQuoteIdentifier($table) . ' WHERE ' . implode(' AND ', $where));
-    $delete->execute($values);
-    $states[$signature] = 'deleted';
-}
-
-/** Also catches app tables that store a user ID without declaring a foreign key. */
-function wnDeleteRowsOwnedByUser(PDO $db, string $schema, int $userId, array &$states): void
-{
-    $userColumns = [
-        'kullanici_id', 'user_id', 'uye_id', 'sahip_id', 'olusturan_id',
-        'takip_eden_id', 'takip_edilen_id', 'gonderen_id', 'alici_id',
-        'raporlayan_id', 'sikayet_eden_id', 'sikayet_edilen_id', 'hedef_kullanici_id'
-    ];
-    $marks = implode(',', array_fill(0, count($userColumns), '?'));
-    $query = $db->prepare("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = ? AND TABLE_NAME <> 'kullanicilar' AND COLUMN_NAME IN ($marks)
-        ORDER BY TABLE_NAME, ORDINAL_POSITION");
-    $query->execute(array_merge([$schema], $userColumns));
-
-    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $column) {
-        $table = $column['TABLE_NAME'];
-        $name = $column['COLUMN_NAME'];
-        $rowsQuery = $db->prepare('SELECT * FROM ' . wnQuoteIdentifier($table) . ' WHERE ' . wnQuoteIdentifier($name) . ' = ?');
-        $rowsQuery->execute([$userId]);
-        foreach ($rowsQuery->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            wnDeleteRow($db, $schema, $table, $row, $states);
-        }
-    }
-}
-
 if (empty($_SESSION['wn_kullanici_csrf'])) {
     $_SESSION['wn_kullanici_csrf'] = bin2hex(random_bytes(32));
 }
@@ -145,8 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chang
             $message = 'Hesap bulunamadı veya Root Admin hesabı korunuyor.';
             $messageType = 'error';
         } else {
-            $change = $db->prepare("UPDATE kullanicilar SET rol = ? WHERE id = ? AND rol <> 'root_admin'");
-            $change->execute([$newRole, $targetId]);
+            wnCallProcedure($db, 'sp_change_user_role', [
+                (int) $_SESSION['kullanici_id'],
+                $targetId,
+                $newRole
+            ]);
             header('Location: kullanicilar.php?role_updated=1');
             exit;
         }
@@ -175,13 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
                 throw new RuntimeException('Yönetici ve moderatör hesapları bu ekrandan silinemez.');
             }
 
-            $schema = (string) $db->query('SELECT DATABASE()')->fetchColumn();
-            if ($schema === '') throw new RuntimeException('WordNest veritabanı seçili değil.');
             $db->beginTransaction();
-            $states = [];
-            wnDeleteRowsOwnedByUser($db, $schema, (int) $targetId, $states);
-            // Recursively remove any remaining records linked by database foreign keys.
-            wnDeleteRow($db, $schema, 'kullanicilar', $targetUser, $states);
+            wnCallProcedure($db, 'sp_delete_user', [
+                (int) $_SESSION['kullanici_id'],
+                (int) $targetId
+            ]);
             $db->commit();
             header('Location: kullanicilar.php?deleted=1');
             exit;
@@ -232,6 +125,7 @@ $users = $listQuery->fetchAll(PDO::FETCH_ASSOC);
         html[data-wordnest-theme="gece"] body{background:#171615!important;color:#f1ede8!important}html[data-wordnest-theme="gece"] header{background:#211f1d!important}html[data-wordnest-theme="gece"] .toolbar,html[data-wordnest-theme="gece"] .table-wrap{background:#262321!important;border-color:#45403b!important}html[data-wordnest-theme="gece"] .users th{background:#302a25!important;color:#ffbd8c!important}html[data-wordnest-theme="gece"] .users td,html[data-wordnest-theme="gece"] .intro p,html[data-wordnest-theme="gece"] .count,html[data-wordnest-theme="gece"] .protected{color:#f1ede8!important;border-color:#45403b!important}html[data-wordnest-theme="gece"] .head-links a{background:#302a25!important;color:#fff1e5!important}html[data-wordnest-theme="gece"] .toolbar input{background:#1b1917!important;color:#f1ede8!important;border-color:#514a44!important}
     </style>
     <style>.role-form{display:grid;gap:6px;min-width:120px}.role-form select{padding:7px;border:1px solid #ddcfc4;border-radius:7px;background:#fff;color:#302820}.save-role-btn{border:0;border-radius:7px;padding:7px 9px;background:#e85d00;color:#fff;font-weight:bold;cursor:pointer}html[data-wordnest-theme="gece"] .role-form select{background:#1b1917;color:#f1ede8;border-color:#514a44}</style>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 <body>
 <header>

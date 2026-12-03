@@ -1,55 +1,62 @@
+
 <?php
 session_start();
 
 require_once __DIR__ . "/../config/baglanti.php";
-require_once __DIR__ . "/../config/email_sender.php";
 
 $hata = "";
 $basari = "";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
     $adSoyad = trim($_POST["ad_soyad"] ?? "");
     $kullaniciAdi = trim($_POST["kullanici_adi"] ?? "");
     $email = trim($_POST["email"] ?? "");
     $sifre = $_POST["sifre"] ?? "";
     $sifreTekrar = $_POST["sifre_tekrar"] ?? "";
 
-    if ($adSoyad === "" || $kullaniciAdi === "" || $email === "" || $sifre === "" || $sifreTekrar === "") {
+    if (
+        empty($adSoyad) ||
+        empty($kullaniciAdi) ||
+        empty($email) ||
+        empty($sifre) ||
+        empty($sifreTekrar)
+    ) {
         $hata = "Lütfen bütün alanları doldurun.";
+
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $hata = "Geçerli bir e-posta adresi girin.";
+
     } elseif (strlen($sifre) < 6) {
         $hata = "Şifreniz en az 6 karakter olmalıdır.";
+
     } elseif ($sifre !== $sifreTekrar) {
         $hata = "Şifreler birbiriyle uyuşmuyor.";
+
     } else {
-        $kontrol = $db->prepare("SELECT id FROM kullanicilar WHERE kullanici_adi = ? OR email = ? LIMIT 1");
+
+        $kontrol = $db->prepare("
+            SELECT id FROM kullanicilar
+            WHERE kullanici_adi = ? OR email = ?
+        ");
+
         $kontrol->execute([$kullaniciAdi, $email]);
 
         if ($kontrol->fetch()) {
             $hata = "Bu kullanıcı adı veya e-posta zaten kullanılıyor.";
+
         } else {
-            $kod = (string) random_int(100000, 999999);
-            $kodHash = hash("sha256", $kod);
+
             $sifreHash = password_hash($sifre, PASSWORD_DEFAULT);
 
-            $ekle = $db->prepare(
-                "INSERT INTO kullanicilar
-                 (kullanici_adi, ad_soyad, email, sifre, email_dogrulandi, email_dogrulama_hash, email_dogrulama_son_tarih)
-                 VALUES (?, ?, ?, ?, 0, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))"
-            );
-            $ekle->execute([$kullaniciAdi, $adSoyad, $email, $sifreHash, $kodHash]);
+            wnCallProcedure($db, 'sp_register_user', [
+                $kullaniciAdi,
+                $adSoyad,
+                $email,
+                $sifreHash
+            ]);
 
-            try {
-                wordnestSendVerificationCode($email, $adSoyad, $kod);
-                $gonderildi = "1";
-            } catch (Throwable $e) {
-                error_log("WordNest doğrulama e-postası gönderilemedi: " . $e->getMessage());
-                $gonderildi = "0";
-            }
-
-            header("Location: email_dogrula.php?email=" . rawurlencode($email) . "&gonderildi=" . $gonderildi);
-            exit;
+            $basari = "Kaydınız başarıyla oluşturuldu! Giriş yapabilirsiniz.";
         }
     }
 }
@@ -65,52 +72,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <link rel="stylesheet" href="../assets/css/style.css">
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
-
         body {
-            margin: 0;
             background: #fff5ec;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-            font-family: Arial, sans-serif;
-        }
-
-        .ust-menu {
-            background: #ff6b00;
-            padding: 18px 5%;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            flex-wrap: wrap;
-        }
-
-        .ust-menu h2 {
-            color: white;
-            margin: 0;
-        }
-
-        .header-buton {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            padding: 11px 18px;
-            border-radius: 9px;
-            text-decoration: none;
-            font-size: 14px;
-            font-weight: bold;
-            border: 2px solid white;
-            background: white;
-            color: #e85d00;
-            transition: .2s ease;
-        }
-
-        .header-buton:hover {
-            background: #fff0e5;
-            transform: translateY(-2px);
         }
 
         .kayit-alani {
@@ -208,40 +174,29 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         .alt-link a {
             color: #f07824;
             font-weight: bold;
-            text-decoration: none;
         }
 
         @media (max-width: 500px) {
-            .ust-menu {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .header-buton {
-                width: 100%;
-            }
-
             .kayit-kutu {
                 padding: 25px 20px;
             }
         }
     </style>
-<link rel="stylesheet" href="../assets/css/gece-modu.css">
-<script>try{if(localStorage.getItem("wordnest-tema")==="gece"){document.documentElement.setAttribute("data-wordnest-theme","gece")}}catch(e){}</script>
-<link rel="stylesheet" href="../assets/css/dil-degistir.css">
-<script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>
 
 <header class="ust-menu">
+    <div class="container menu-icerik">
+        <a href="../index.php" class="logo">
+            <span>Word</span>Nest
+        </a>
 
-    <h2>📚 WordNest</h2>
-
-    <a href="../index.php" class="header-buton">
-        🏠 Ana Sayfaya Dön
-    </a>
-
+        <a href="../index.php" class="giris-buton">
+            Ana Sayfaya Dön
+        </a>
+    </div>
 </header>
 
 <main class="kayit-alani">
@@ -251,18 +206,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <h1>Word<span style="color:#f07824;">Nest</span></h1>
 
         <p class="aciklama">
-            Aramıza katıl, hikâyelerin dünyasını keşfet!
+            Aramıza katıl, hikayelerin dünyasını keşfet!
         </p>
 
         <?php if (!empty($hata)): ?>
             <div class="mesaj hata">
-                <?php echo htmlspecialchars($hata, ENT_QUOTES, "UTF-8"); ?>
+                <?php echo htmlspecialchars($hata); ?>
             </div>
         <?php endif; ?>
 
         <?php if (!empty($basari)): ?>
             <div class="mesaj basari">
-                <?php echo htmlspecialchars($basari, ENT_QUOTES, "UTF-8"); ?>
+                <?php echo htmlspecialchars($basari); ?>
             </div>
         <?php endif; ?>
 
@@ -274,7 +229,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     type="text"
                     name="ad_soyad"
                     placeholder="Adınızı ve soyadınızı girin"
-                    value="<?php echo htmlspecialchars($_POST['ad_soyad'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                    value="<?php echo htmlspecialchars($_POST['ad_soyad'] ?? ''); ?>"
                     required
                 >
             </div>
@@ -285,7 +240,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     type="text"
                     name="kullanici_adi"
                     placeholder="Bir kullanıcı adı belirleyin"
-                    value="<?php echo htmlspecialchars($_POST['kullanici_adi'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                    value="<?php echo htmlspecialchars($_POST['kullanici_adi'] ?? ''); ?>"
                     required
                 >
             </div>
@@ -296,7 +251,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     type="email"
                     name="email"
                     placeholder="ornek@mail.com"
-                    value="<?php echo htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                    value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>"
                     required
                 >
             </div>
@@ -336,7 +291,5 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
 </main>
 
-<script src="../assets/js/gece-modu.js"></script>
-<script src="../assets/js/dil-degistir.js"></script>
 </body>
 </html>

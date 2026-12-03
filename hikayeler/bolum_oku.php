@@ -3,6 +3,7 @@
 session_start();
 
 require_once __DIR__ . "/../config/baglanti.php";
+require_once __DIR__ . "/../includes/argo_filtre.php";
 
 $bolumId = isset($_GET["id"]) ? (int) $_GET["id"] : 0;
 
@@ -56,12 +57,48 @@ if ($bolumDurumu !== "onaylandi" && !$sahibiMi && !$adminMi) {
     exit;
 }
 
+if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+$yorumHatasi = '';
+$yorumMesaji = (string) ($_GET['yorum'] ?? '') === 'eklendi' ? 'Bölüm yorumun eklendi.' : '';
+$actorId = (int) ($_SESSION['kullanici_id'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['action'] ?? '') === 'chapter_comment') {
+    if ($actorId < 1) {
+        $yorumHatasi = 'Yorum yazmak için önce giriş yap.';
+    } elseif (!hash_equals($_SESSION['csrf_token'], (string) ($_POST['csrf_token'] ?? ''))) {
+        $yorumHatasi = 'Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar dene.';
+    } else {
+        $yorumMetni = trim((string) ($_POST['yorum'] ?? ''));
+        if ($yorumMetni === '' || mb_strlen($yorumMetni, 'UTF-8') > 2000) {
+            $yorumHatasi = 'Yorum 1 ile 2000 karakter arasında olmalı.';
+        } elseif (wordnestArgoVarMi($db, $actorId, 'bolum_yorumu', $yorumMetni)) {
+            $yorumHatasi = 'Yorumlarda argo veya hakaret kullanılamaz.';
+        } else {
+            try {
+                wnCallProcedure($db, 'sp_add_chapter_comment', [$actorId, (int) $bolum['bolum_id'], $yorumMetni]);
+                header('Location: bolum_oku.php?id=' . (int) $bolum['bolum_id'] . '&yorum=eklendi#bolum-yorumlari');
+                exit;
+            } catch (Throwable $e) {
+                error_log('WordNest chapter comment failed: ' . $e->getMessage());
+                $yorumHatasi = 'Yorum eklenemedi. Sayfayı yenileyip tekrar dene.';
+            }
+        }
+    }
+}
+$bolumYorumlari = [];
+if ($bolumDurumu === 'onaylandi') {
+    $yorumSorgu = $db->prepare("SELECT y.id, y.kullanici_id, y.yorum, y.olusturma_tarihi, u.kullanici_adi, u.ad_soyad FROM yorumlar y JOIN kullanicilar u ON u.id = y.kullanici_id WHERE y.bolum_id = ? AND y.durum = 'onaylandi' ORDER BY y.olusturma_tarihi DESC LIMIT 100");
+    $yorumSorgu->execute([(int) $bolum['bolum_id']]);
+    $bolumYorumlari = $yorumSorgu->fetchAll();
+}
 if ($bolumDurumu === "onaylandi" && $girisYapildi && !$sahibiMi) {
     try {
-        $okumaKaydi = $db->prepare("INSERT INTO okuma_gecmisi (kullanici_id, hikaye_id, son_bolum_id, son_okuma_tarihi)
-            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-            ON DUPLICATE KEY UPDATE son_bolum_id = VALUES(son_bolum_id), son_okuma_tarihi = CURRENT_TIMESTAMP");
-        $okumaKaydi->execute([(int) $_SESSION["kullanici_id"], (int) $bolum["hikaye_id"], (int) $bolum["bolum_id"]]);
+        wnCallProcedure($db, 'sp_save_reading_progress', [
+            (int) $_SESSION['kullanici_id'],
+            null,
+            (int) $bolum['hikaye_id'],
+            null,
+            (int) $bolum['bolum_id']
+        ]);
     } catch (PDOException $e) {
         // Chapter reading remains available until the reading-history table is installed.
     }
@@ -246,7 +283,16 @@ $bolumIcerigi = $bolum["icerik"] ?? "";
             white-space: normal;
         }
 
-        .bolum-navigasyon {
+        .yorumlar-karti{margin-top:28px;background:#fff;border:1px solid #f2e4d9;border-radius:14px;padding:25px;font-family:Arial,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.05)}
+        .yorumlar-karti h2{color:#e85d00;font-size:22px;margin-bottom:14px}
+        .yorum-form{display:grid;gap:10px;margin:14px 0 20px}
+        .yorum-form textarea{width:100%;min-height:100px;padding:12px;border:1px solid #dfd2c8;border-radius:8px;font:inherit;resize:vertical}
+        .yorum-form button{width:max-content;border:0;border-radius:8px;background:#e85d00;color:white;padding:11px 16px;font-weight:bold;cursor:pointer}
+        .yorum-uyari{padding:10px 12px;border-radius:8px;margin:0 0 12px;background:#e7f5e9;color:#236a34}
+        .yorum-hata{background:#fff0ed;color:#8d2715}
+        .yorum-satiri{padding:14px 0;border-top:1px solid #eee0d5;white-space:pre-wrap;overflow-wrap:anywhere}
+        .yorum-meta{color:#75685f;font-size:13px;margin-bottom:7px}
+        .yorum-giris{color:#b84a00;font-weight:bold}        .bolum-navigasyon {
             display: flex;
             justify-content: space-between;
             gap: 15px;
@@ -328,7 +374,16 @@ $bolumIcerigi = $bolum["icerik"] ?? "";
                 line-height: 1.9;
             }
 
-            .bolum-navigasyon {
+            .yorumlar-karti{margin-top:28px;background:#fff;border:1px solid #f2e4d9;border-radius:14px;padding:25px;font-family:Arial,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.05)}
+        .yorumlar-karti h2{color:#e85d00;font-size:22px;margin-bottom:14px}
+        .yorum-form{display:grid;gap:10px;margin:14px 0 20px}
+        .yorum-form textarea{width:100%;min-height:100px;padding:12px;border:1px solid #dfd2c8;border-radius:8px;font:inherit;resize:vertical}
+        .yorum-form button{width:max-content;border:0;border-radius:8px;background:#e85d00;color:white;padding:11px 16px;font-weight:bold;cursor:pointer}
+        .yorum-uyari{padding:10px 12px;border-radius:8px;margin:0 0 12px;background:#e7f5e9;color:#236a34}
+        .yorum-hata{background:#fff0ed;color:#8d2715}
+        .yorum-satiri{padding:14px 0;border-top:1px solid #eee0d5;white-space:pre-wrap;overflow-wrap:anywhere}
+        .yorum-meta{color:#75685f;font-size:13px;margin-bottom:7px}
+        .yorum-giris{color:#b84a00;font-weight:bold}        .bolum-navigasyon {
                 flex-direction: column;
             }
 
@@ -342,6 +397,7 @@ $bolumIcerigi = $bolum["icerik"] ?? "";
 <script>try{if(localStorage.getItem("wordnest-tema")==="gece")document.documentElement.setAttribute("data-wordnest-theme","gece")}catch(e){}</script>
 <link rel="stylesheet" href="../assets/css/dil-degistir.css">
 <script>try{if(localStorage.getItem("wordnest-dil")==="en"){document.documentElement.lang="en";document.documentElement.setAttribute("data-wordnest-language","en")}}catch(e){}</script>
+    <link rel="stylesheet" href="../assets/css/site-compact.css">
 </head>
 
 <body>
@@ -397,6 +453,32 @@ $bolumIcerigi = $bolum["icerik"] ?? "";
 
     </article>
 
+    <?php if ($bolumDurumu === 'onaylandi'): ?>
+    <section class="yorumlar-karti" id="bolum-yorumlari">
+        <h2>💬 Bu bölümün yorumları (<?= count($bolumYorumlari) ?>)</h2>
+        <?php if ($yorumMesaji !== ''): ?><p class="yorum-uyari"><?= htmlspecialchars($yorumMesaji, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+        <?php if ($yorumHatasi !== ''): ?><p class="yorum-uyari yorum-hata"><?= htmlspecialchars($yorumHatasi, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+        <?php if ($actorId > 0): ?>
+            <form class="yorum-form" method="post">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="chapter_comment">
+                <label for="yorum">Bu bölüm hakkında yorum yaz</label>
+                <textarea id="yorum" name="yorum" maxlength="2000" required></textarea>
+                <button type="submit">Yorumu gönder</button>
+            </form>
+        <?php else: ?>
+            <p><a class="yorum-giris" href="../kullanici/giris.php">Yorum yazmak için giriş yap.</a></p>
+        <?php endif; ?>
+        <?php if (!$bolumYorumlari): ?><p>Bu bölümde henüz yorum yok.</p><?php endif; ?>
+        <?php foreach ($bolumYorumlari as $yorum): ?>
+            <article class="yorum-satiri">
+                <div class="yorum-meta"><strong><?= htmlspecialchars($yorum['ad_soyad'] ?: $yorum['kullanici_adi'], ENT_QUOTES, 'UTF-8') ?></strong> · <?= htmlspecialchars($yorum['olusturma_tarihi'], ENT_QUOTES, 'UTF-8') ?></div>
+                <?= htmlspecialchars($yorum['yorum'], ENT_QUOTES, 'UTF-8') ?>
+            </article>
+        <?php endforeach; ?>
+    </section>
+    <?php endif; ?>
+
     <div class="bolum-navigasyon">
 
         <?php if ($oncekiBolum): ?>
@@ -445,3 +527,4 @@ $bolumIcerigi = $bolum["icerik"] ?? "";
 <script src="../assets/js/dil-degistir.js"></script>
 </body>
 </html>
+
